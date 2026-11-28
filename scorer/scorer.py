@@ -76,7 +76,7 @@ def score_file(path: Path) -> None:
         out = PREDICTIONS_DIR / f"pred_{path.stem}.parquet"
         pd.DataFrame(rows).to_parquet(out, index=False)
     logger.info(f"{path.name}: scored {len(rows)}/{len(df)} sessions")
-
+    return len(rows) == len(df)
 
 def main() -> None:
     PREDICTIONS_DIR.mkdir(parents=True, exist_ok=True)
@@ -89,11 +89,15 @@ def main() -> None:
                 if path.name in scored:
                     continue
                 try:
-                    score_file(path)
+                    complete = score_file(path)
                 except Exception as e:  # keep the loop alive on a bad file
                     logger.error(f"Failed on {path.name}: {e}")
-                scored.add(path.name)
-                mark_scored(path.name)
+                    complete = False
+                if complete:
+                    scored.add(path.name)
+                    mark_scored(path.name)
+                else:
+                    logger.warning(f"{path.name}: incomplete, will retry next loop")
         time.sleep(POLL_SECONDS)
 
 

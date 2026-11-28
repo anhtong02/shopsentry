@@ -19,6 +19,7 @@ services:
       - "18082:18082"
       - "8081:8081"
       - "9644:9644"
+    restart: unless-stopped
 
   console:
     image: docker.redpanda.com/redpandadata/console:latest
@@ -34,11 +35,13 @@ services:
       - "8080:8080"
     depends_on:
       - redpanda
+    restart: unless-stopped
 
   redis:
     image: redis:alpine
     ports:
       - "6379:6379"
+    restart: unless-stopped
 
   mlflow:
     image: ghcr.io/mlflow/mlflow:v3.11.1
@@ -53,7 +56,7 @@ services:
       --allowed-hosts "mlflow,mlflow:5000,localhost,localhost:5000"
     volumes:
     - mlflow-data:/mlruns
-
+    restart: unless-stopped
 
   api:
     build:
@@ -78,11 +81,14 @@ services:
       context: .
       dockerfile: simulator/Dockerfile
     container_name: shopsentry-simulator
+    command: python -m simulator.run --scenario live --continuous --interval 30
     environment:
       KAFKA_BROKER: redpanda:29092
+    volumes:
+      - ./simulator/scenarios.yaml:/app/simulator/scenarios.yaml:ro
     depends_on:
       - redpanda
-    restart: on-failure
+    restart: unless-stopped
 
   spark-job:
     build:
@@ -132,7 +138,7 @@ services:
     depends_on:
       - monitor
       - api
-
+    restart: unless-stopped
   grafana:
     image: grafana/grafana:latest
     container_name: shopsentry-grafana
@@ -148,6 +154,8 @@ services:
       - grafana-data:/var/lib/grafana
     depends_on:
       - prometheus
+    restart: unless-stopped
+
 volumes:
   mlflow-data:
   prometheus-data:

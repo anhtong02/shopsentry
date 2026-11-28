@@ -27,3 +27,12 @@ mixed_large:
   bots: 500
   fraud_rings: 100
   churning_users: 200
+
+# Used by continuous mode (--scenario live --continuous).
+# This is ONE wave, sent every --interval seconds (default 30s).
+# Edit these numbers while it runs: the next wave picks up the change.
+live:
+  normal_users: 40
+  bots: 30
+  fraud_rings: 1
+  churning_users: 2
