@@ -169,6 +169,7 @@ def main() -> None:
     query = feature_stream.writeStream \
         .outputMode("update") \
         .foreachBatch(write_to_feast) \
+        .trigger(processingTime="10 seconds") \
         .start()
 
     query.awaitTermination()
