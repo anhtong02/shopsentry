@@ -1,3 +1,9 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
 
   redpanda-init:
@@ -5,12 +11,13 @@ services:
     container_name: shopsentry-redpanda-init
     entrypoint: ["/bin/sh", "-c"]
     command: >
-      "rpk topic create shop-events -p 1 --brokers redpanda:29092
+      "rpk topic create shop-events -p 1 -c retention.ms=86400000 --brokers redpanda:29092
       || rpk topic describe shop-events --brokers redpanda:29092"
     depends_on:
       redpanda:
         condition: service_healthy
     restart: "no"
+    logging: *default-logging
 
   redpanda:
     image: docker.redpanda.com/redpandadata/redpanda:latest
@@ -32,6 +39,7 @@ services:
       - "8081:8081"
       - "9644:9644"
     restart: unless-stopped
+    logging: *default-logging
     healthcheck:
       test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true' || exit 1"]
       interval: 5s
@@ -39,9 +47,6 @@ services:
       retries: 20
     volumes:
       - redpanda-data:/var/lib/redpanda/data
-
-
-
 
   console:
     image: docker.redpanda.com/redpandadata/console:latest
@@ -58,16 +63,19 @@ services:
     depends_on:
       - redpanda
     restart: unless-stopped
+    logging: *default-logging
 
   redis:
     image: redis:alpine
     ports:
       - "6379:6379"
     restart: unless-stopped
+    logging: *default-logging
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       retries: 10
+
   mlflow:
     image: ghcr.io/mlflow/mlflow:v3.11.1
     container_name: shopsentry-mlflow
@@ -82,11 +90,13 @@ services:
     volumes:
     - mlflow-data:/mlruns
     restart: unless-stopped
+    logging: *default-logging
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
       interval: 10s
       retries: 12
       start_period: 20s
+
   api:
     build:
       context: .
@@ -106,11 +116,13 @@ services:
       redis:
         condition: service_healthy
     restart: unless-stopped
+    logging: *default-logging
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 10s
       retries: 12
       start_period: 30s
+
   simulator:
     build:
       context: .
@@ -125,6 +137,7 @@ services:
       redpanda-init:
         condition: service_completed_successfully
     restart: unless-stopped
+    logging: *default-logging
 
   spark-job:
     build:
@@ -142,6 +155,8 @@ services:
       redis:
         condition: service_healthy
     restart: unless-stopped
+    logging: *default-logging
+
   scorer:
     build:
       context: .
@@ -155,6 +170,7 @@ services:
       api:
         condition: service_healthy
     restart: unless-stopped
+    logging: *default-logging
 
   monitor:
     build:
@@ -166,6 +182,20 @@ services:
     volumes:
       - ./feature_repo/feature_repo/data:/app/feature_repo/feature_repo/data
     restart: unless-stopped
+    logging: *default-logging
+
+
+  cleanup:
+    image: alpine:latest
+    container_name: shopsentry-cleanup
+    command: >
+      sh -c "while true; do
+      find /data/offline_features /data/predictions -name '*.parquet' -mtime +7 -delete;
+      sleep 3600; done"
+    volumes:
+      - ./feature_repo/feature_repo/data:/data
+    restart: unless-stopped
+    logging: *default-logging
   prometheus:
     image: prom/prometheus:latest
     container_name: shopsentry-prometheus
@@ -178,6 +208,8 @@ services:
       - monitor
       - api
     restart: unless-stopped
+    logging: *default-logging
+
   grafana:
     image: grafana/grafana:latest
     container_name: shopsentry-grafana
@@ -194,6 +226,7 @@ services:
     depends_on:
       - prometheus
     restart: unless-stopped
+    logging: *default-logging
 
 volumes:
   mlflow-data:

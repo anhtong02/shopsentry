@@ -32,7 +32,7 @@ WINDOW_N = Gauge("shopsentry_window_sessions", "Sessions in the current window")
 
 
 def load_recent() -> pd.DataFrame:
-    files = sorted(PREDICTIONS_DIR.glob("pred_*.parquet"))
+    files = sorted(PREDICTIONS_DIR.glob("pred_*.parquet"))[-100:]
     if not files:
         return pd.DataFrame()
     df = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
