@@ -37,6 +37,11 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+
+
+
 
   console:
     image: docker.redpanda.com/redpandadata/console:latest
@@ -59,7 +64,10 @@ services:
     ports:
       - "6379:6379"
     restart: unless-stopped
-
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
   mlflow:
     image: ghcr.io/mlflow/mlflow:v3.11.1
     container_name: shopsentry-mlflow
@@ -74,7 +82,11 @@ services:
     volumes:
     - mlflow-data:/mlruns
     restart: unless-stopped
-
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+      interval: 10s
+      retries: 12
+      start_period: 20s
   api:
     build:
       context: .
@@ -89,10 +101,16 @@ services:
       REDIS_PORT: "6379"
       REDIS_CONNECTION_STRING: redis:6379
     depends_on:
-      - mlflow
-      - redis
-    restart: on-failure
-
+      mlflow:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      retries: 12
+      start_period: 30s
   simulator:
     build:
       context: .
@@ -122,8 +140,8 @@ services:
       redpanda-init:
         condition: service_completed_successfully
       redis:
-        condition: service_started
-    restart: on-failure
+        condition: service_healthy
+    restart: unless-stopped
   scorer:
     build:
       context: .
@@ -134,8 +152,9 @@ services:
     volumes:
       - ./feature_repo/feature_repo/data:/app/feature_repo/feature_repo/data
     depends_on:
-      - api
-    restart: on-failure
+      api:
+        condition: service_healthy
+    restart: unless-stopped
 
   monitor:
     build:
@@ -146,7 +165,7 @@ services:
       - "8001:8001"
     volumes:
       - ./feature_repo/feature_repo/data:/app/feature_repo/feature_repo/data
-    restart: on-failure
+    restart: unless-stopped
   prometheus:
     image: prom/prometheus:latest
     container_name: shopsentry-prometheus
@@ -180,3 +199,4 @@ volumes:
   mlflow-data:
   prometheus-data:
   grafana-data:
+  redpanda-data:
