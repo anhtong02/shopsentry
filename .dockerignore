@@ -6,3 +6,4 @@ data/
 .git/
 feature_repo/feature_repo/data/offline_features/
 feature_repo/feature_repo/data/predictions/
+feature_repo/feature_repo/data/checkpoints/

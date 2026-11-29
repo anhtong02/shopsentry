@@ -4,4 +4,5 @@ provider: local
 online_store:
     type: redis
     connection_string: ${REDIS_CONNECTION_STRING}
+    key_ttl_seconds: 3600
 entity_key_serialization_version: 3
