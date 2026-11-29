@@ -1,5 +1,17 @@
 services:
 
+  redpanda-init:
+    image: docker.redpanda.com/redpandadata/redpanda:latest
+    container_name: shopsentry-redpanda-init
+    entrypoint: ["/bin/sh", "-c"]
+    command: >
+      "rpk topic create shop-events -p 1 --brokers redpanda:29092
+      || rpk topic describe shop-events --brokers redpanda:29092"
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    restart: "no"
+
   redpanda:
     image: docker.redpanda.com/redpandadata/redpanda:latest
     container_name: redpanda-one
@@ -20,6 +32,11 @@ services:
       - "8081:8081"
       - "9644:9644"
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true' || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   console:
     image: docker.redpanda.com/redpandadata/console:latest
@@ -87,7 +104,8 @@ services:
     volumes:
       - ./simulator/scenarios.yaml:/app/simulator/scenarios.yaml:ro
     depends_on:
-      - redpanda
+      redpanda-init:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   spark-job:
@@ -101,8 +119,10 @@ services:
     volumes:
       - ./feature_repo/feature_repo/data:/app/feature_repo/feature_repo/data
     depends_on:
-      - redpanda
-      - redis
+      redpanda-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_started
     restart: on-failure
   scorer:
     build:
