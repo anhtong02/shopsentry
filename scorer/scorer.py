@@ -36,6 +36,15 @@ def mark_scored(name: str) -> None:
         f.write(name + "\n")
 
 
+def true_label(rec) -> int:
+    """1 if the simulator marked this session's agent as malicious.
+    Older files have no is_malicious column, so fall back to the old name rule."""
+    flag = getattr(rec, "is_malicious", None)
+    if flag is None or pd.isna(flag):
+        return int(rec.agent_type in ("bot", "fraud"))
+    return int(flag)
+
+
 def score_session(session_id: str) -> dict | None:
     try:
         r = requests.post(
@@ -65,7 +74,7 @@ def score_file(path: Path) -> None:
             "session_id": rec.session_id,
             "event_timestamp": rec.event_timestamp,
             "agent_type": rec.agent_type,  # ground truth from the simulator
-            "true_label": int(rec.agent_type in ("bot", "fraud")),
+            "true_label": true_label(rec),
             "anomaly_score": result["anomaly_score"],
             "is_anomaly": int(result["is_anomaly"]),
             "model_version": result["model_version"],

@@ -6,7 +6,7 @@ from feast import FeatureStore
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import (col, from_json, count, approx_count_distinct, min, max,
     sum as _sum, when, unix_timestamp, window)
-from pyspark.sql.types import StructType, StructField, StringType, TimestampType
+from pyspark.sql.types import StructType, StructField, StringType, TimestampType, BooleanType
 from pyspark.sql import DataFrame
 import warnings
 import time
@@ -63,7 +63,8 @@ def main() -> None:
         StructField("status", StringType(), True),
         StructField("properties", StructType([
             StructField("ip", StringType(), True),
-            StructField("agent_type", StringType(), True)
+            StructField("agent_type", StringType(), True),
+            StructField("is_malicious", BooleanType(), True)
         ]), True)
     ])
 
@@ -109,6 +110,8 @@ def main() -> None:
                      col("timestamp"))).alias("purchase_time"),
             _sum(when(col("event_type") == "pageview", 1).otherwise(0)).alias("pageview_count"),
             min(col("properties.agent_type")).alias("agent_type"),
+            # ground-truth label for grading only, never a model feature
+            max(col("properties.is_malicious").cast("int")).alias("is_malicious"),
         )
     # Calculate features and extract the window end time for Feast
     feature_stream = aggregated \

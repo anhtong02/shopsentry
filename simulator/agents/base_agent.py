@@ -26,6 +26,9 @@ class BaseAgent(BaseModel, ABC):
     min_gap         : float = 5.0     # seconds between events
     max_gap         : float = 30.0    # subclasses override these
     agent_type      : str = "normal" #default type
+    # Ground truth for grading only (never a model feature): is this agent bad?
+    # New agents just set this to True; no name lists to update anywhere.
+    is_malicious    : bool = False
 
 
     def generate_session(self) -> list[BaseEvent]:
@@ -41,6 +44,7 @@ class BaseAgent(BaseModel, ABC):
             if "ip" not in event.properties:
                 event.properties["ip"] = self.ip_address
             event.properties["agent_type"] = self.agent_type
+            event.properties["is_malicious"] = self.is_malicious
 
 
             self.current_time += timedelta(seconds=random.uniform(self.min_gap, self.max_gap))

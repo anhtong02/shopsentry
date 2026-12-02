@@ -38,7 +38,13 @@ def load_training_data() -> tuple[pd.DataFrame, list[str]]:
     )
     print(f"Deduped sessions: {before} -> {len(df)} rows")
 
-    df["label"] = df["agent_type"].apply(lambda x: 1 if x in ["bot", "fraud"] else 0)
+    # Ground truth for evaluation: the agent's own is_malicious flag. Older files
+    # don't have it, so fall back to the old name rule there.
+    name_rule = df["agent_type"].isin(["bot", "fraud"]).astype(int)
+    if "is_malicious" in df.columns:
+        df["label"] = df["is_malicious"].fillna(name_rule).astype(int)
+    else:
+        df["label"] = name_rule
     df[feature_cols] = df[feature_cols].fillna(0)
 
     return df, feature_cols

@@ -17,6 +17,7 @@ class FraudAgent(BaseAgent):
     to buy it before the credit card gets flagged.
     """
     agent_type: str = "fraud"
+    is_malicious: bool = True
     min_gap: float = 0.5
     max_gap: float = 2.0
     target_product_id: str
