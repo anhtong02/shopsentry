@@ -5,7 +5,7 @@ import pyspark
 from feast import FeatureStore
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import (col, from_json, count, approx_count_distinct, min, max,
-    sum as _sum, when, unix_timestamp)
+    sum as _sum, when, unix_timestamp, window)
 from pyspark.sql.types import StructType, StructField, StringType, TimestampType
 from pyspark.sql import DataFrame
 import warnings
@@ -43,6 +43,7 @@ def main() -> None:
         .config("spark.sql.shuffle.partitions", "4") \
         .config("spark.default.parallelism", "4") \
         .config("spark.sql.streaming.noDataMicroBatches.enabled", "false") \
+        .config("spark.driver.memory", os.getenv("SPARK_DRIVER_MEMORY", "4g")) \
         .getOrCreate()
         
     #spark.sparkContext.setLogLevel("WARN")
@@ -85,10 +86,14 @@ def main() -> None:
         .select(from_json(col("json_payload"), event_schema).alias("data")) \
         .select("data.*")
 
-    #wait 1 min for late events before closing a window
+    # Group by session inside 1-hour event-time windows. The window is what lets the
+    # watermark clear old sessions from Spark's memory: once a window ends (plus 1 min
+    # for late events), its sessions are dropped. Grouping by session_id alone kept
+    # every session forever and ran Spark out of memory after ~2 days.
+    # Trade-off: a session that crosses an hour boundary is split into two rows.
     aggregated = parsed_stream \
         .withWatermark("timestamp", "1 minute") \
-        .groupBy("session_id") \
+        .groupBy(window("timestamp", "1 hour"), "session_id") \
         .agg(
             count("event_id").alias("event_count"),
             approx_count_distinct("url").alias("unique_pages_visited"),
@@ -126,7 +131,8 @@ def main() -> None:
         .withColumn("event_timestamp", col("session_end"))\
         .withColumn("page_revisit_ratio",
                     when(col("pageview_count")==0, 0.0)
-                    .otherwise(1-(col("unique_pages_visited") / col("pageview_count"))))
+                    .otherwise(1-(col("unique_pages_visited") / col("pageview_count")))) \
+        .drop("window")
 
     store = FeatureStore(repo_path="feature_repo/feature_repo")
 
@@ -169,6 +175,7 @@ def main() -> None:
     query = feature_stream.writeStream \
         .outputMode("update") \
         .foreachBatch(write_to_feast) \
+        .option("checkpointLocation", os.getenv("CHECKPOINT_DIR", "feature_repo/feature_repo/data/checkpoints/spark")) \
         .trigger(processingTime="10 seconds") \
         .start()
 
