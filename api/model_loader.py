@@ -38,22 +38,33 @@ class LoadedModels:
 def load_from_registry(
         classifier_name: str = "shopsentry_classifier",
         scaler_name: str = "shopsentry_scaler",
-        version: str = os.getenv("MODEL_VERSION", "8"),
+        alias: str = os.getenv("MODEL_ALIAS", "champion"),
         tracking_uri: str = os.getenv("MLFLOW_TRACKING_URI", "http://localhost:5000")
 ) -> LoadedModels:
-        
-        mlflow.set_tracking_uri(tracking_uri)
-        classifier_uri = f"models:/{classifier_name}/{version}"
-        scaler_uri = f"models:/{scaler_name}/{version}"
-        logger.info(f"Loading classifier from {classifier_uri}")
-        classifier = mlflow.xgboost.load_model(classifier_uri)
- 
-        logger.info(f"Loading scaler from {scaler_uri}")
-        scaler = mlflow.sklearn.load_model(scaler_uri)
- 
-        logger.info("Models loaded successfully")
-        return LoadedModels(
+    """Load whichever model versions currently carry the alias (default "champion").
+
+    Promoting a new model = point the alias at the new version in MLflow, then
+    restart the API. No code or compose change needed.
+    """
+    mlflow.set_tracking_uri(tracking_uri)
+    client = mlflow.MlflowClient()
+
+    # Resolve the alias to a real version number, so logs and responses say "v2", not "champion"
+    clf_version = client.get_model_version_by_alias(classifier_name, alias).version
+    scaler_version = client.get_model_version_by_alias(scaler_name, alias).version
+
+    classifier_uri = f"models:/{classifier_name}/{clf_version}"
+    scaler_uri = f"models:/{scaler_name}/{scaler_version}"
+
+    logger.info(f"Loading classifier from {classifier_uri} (alias @{alias})")
+    classifier = mlflow.xgboost.load_model(classifier_uri)
+
+    logger.info(f"Loading scaler from {scaler_uri} (alias @{alias})")
+    scaler = mlflow.sklearn.load_model(scaler_uri)
+
+    logger.info("Models loaded successfully")
+    return LoadedModels(
         scaler=scaler,
         classifier=classifier,
-        classifier_version=f"{classifier_name}:v{version}",
-        )
+        classifier_version=f"{classifier_name}:v{clf_version}",
+    )
