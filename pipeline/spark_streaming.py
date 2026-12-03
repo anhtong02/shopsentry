@@ -83,18 +83,23 @@ def main() -> None:
         .load()
 
     parsed_stream = raw_stream \
-        .selectExpr("CAST(value AS STRING) as json_payload") \
-        .select(from_json(col("json_payload"), event_schema).alias("data")) \
-        .select("data.*")
+        .selectExpr("CAST(value AS STRING) as json_payload", "timestamp AS ingest_time") \
+        .select(from_json(col("json_payload"), event_schema).alias("data"), "ingest_time") \
+        .select("data.*", "ingest_time")
 
-    # Group by session inside 1-hour event-time windows. The window is what lets the
-    # watermark clear old sessions from Spark's memory: once a window ends (plus 1 min
-    # for late events), its sessions are dropped. Grouping by session_id alone kept
-    # every session forever and ran Spark out of memory after ~2 days.
-    # Trade-off: a session that crosses an hour boundary is split into two rows.
+    # Group by session inside 1-hour windows of ARRIVAL time (ingest_time = when the
+    # click landed in Redpanda). The window is what lets the watermark clear finished
+    # sessions from Spark's memory; grouping by session_id alone kept every session
+    # forever and ran Spark out of memory after ~2 days.
+    # Why arrival time and not the click's own timestamp: the simulator stamps clicks
+    # minutes (churning users: days) into the future, which pushed an event-time
+    # watermark ahead and made Spark silently drop every new wave as "late".
+    # Arrival time only moves forward, so nothing is dropped. Features below still
+    # use the clicks' own timestamps.
+    # Trade-off: a session arriving across an hour boundary is split into two rows.
     aggregated = parsed_stream \
-        .withWatermark("timestamp", "1 minute") \
-        .groupBy(window("timestamp", "1 hour"), "session_id") \
+        .withWatermark("ingest_time", "1 minute") \
+        .groupBy(window("ingest_time", "1 hour"), "session_id") \
         .agg(
             count("event_id").alias("event_count"),
             approx_count_distinct("url").alias("unique_pages_visited"),
