@@ -106,7 +106,7 @@ services:
       - "8000:8000"
     environment:
       MLFLOW_TRACKING_URI: http://mlflow:5000
-      MODEL_VERSION: "1"
+      MODEL_ALIAS: champion
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REDIS_CONNECTION_STRING: redis:6379
